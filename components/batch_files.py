@@ -1,8 +1,7 @@
-
 import csv
 from io import BytesIO, StringIO
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 import pandas as pd
 from openpyxl import load_workbook
@@ -15,6 +14,7 @@ from components.batch_validation import MAX_BATCH_ROWS
 MAX_FILE_SIZE_MB = 5
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 MAX_EXCEL_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+MAX_EXCEL_ARCHIVE_ENTRIES = 1000
 MAX_BATCH_COLUMNS = 100
 
 SUPPORTED_EXTENSIONS = [".csv", ".xlsx"]
@@ -94,6 +94,11 @@ def generate_excel_template(include_samples=False):
 
 # Format uploaded file sizes.
 def format_file_size(size):
+    if size < 0:
+        raise ValueError(
+            "File size cannot be negative."
+        )
+
     if size < 1024:
         return f"{size} B"
 
@@ -103,14 +108,14 @@ def format_file_size(size):
     return f"{size / (1024 * 1024):.2f} MB"
 
 
-# Validate file format and size.
-def validate_uploaded_file(filename, content):
-    extension = Path(filename).suffix.lower()
-
-    if extension not in SUPPORTED_EXTENSIONS:
+# Validate the uploaded binary content.
+def validate_file_content(content):
+    if not isinstance(
+        content,
+        (bytes, bytearray),
+    ):
         raise ValueError(
-            "Unsupported file format. Upload a CSV "
-            "or Excel (.xlsx) file."
+            "Uploaded file content must be binary data."
         )
 
     if not content:
@@ -124,12 +129,35 @@ def validate_uploaded_file(filename, content):
             f"{MAX_FILE_SIZE_MB} MB size limit."
         )
 
+
+# Validate file format and size.
+def validate_uploaded_file(filename, content):
+    if not isinstance(filename, (str, Path)):
+        raise ValueError(
+            "A valid filename is required."
+        )
+
+    if not str(filename).strip():
+        raise ValueError(
+            "A valid filename is required."
+        )
+
+    extension = Path(filename).suffix.lower()
+
+    if extension not in SUPPORTED_EXTENSIONS:
+        raise ValueError(
+            "Unsupported file format. Upload a CSV "
+            "or Excel (.xlsx) file."
+        )
+
+    validate_file_content(content)
+
     return extension
 
 
-# Preserve original headers and submitted values.
-def build_dataframe(headers, records):
-    if not headers:
+# Validate and preserve the original column headers.
+def validate_headers(headers):
+    if headers is None or len(headers) == 0:
         raise ValueError(
             "The dataset does not contain column headers."
         )
@@ -140,14 +168,38 @@ def build_dataframe(headers, records):
             "columns is allowed."
         )
 
-    headers = [
+    normalized_headers = [
         str(header) if header is not None else ""
         for header in headers
     ]
 
-    if any(not header.strip() for header in headers):
+    if any(
+        not header.strip()
+        for header in normalized_headers
+    ):
         raise ValueError(
             "Every dataset column must have a name."
+        )
+
+    if any(
+        "\x00" in header
+        for header in normalized_headers
+    ):
+        raise ValueError(
+            "Column headers contain invalid null characters."
+        )
+
+    return normalized_headers
+
+
+# Preserve original headers and submitted values.
+def build_dataframe(headers, records):
+    headers = validate_headers(headers)
+
+    if len(records) > MAX_BATCH_ROWS:
+        raise ValueError(
+            f"A maximum of {MAX_BATCH_ROWS:,} "
+            "records is allowed."
         )
 
     return pd.DataFrame(
@@ -157,16 +209,41 @@ def build_dataframe(headers, records):
     )
 
 
-# Read CSV files without renaming duplicate headers.
-def read_csv_file(content):
-    try:
-        decoded = content.decode("utf-8-sig")
+# Decode supported CSV text encodings.
+def decode_csv_content(content):
+    validate_file_content(content)
 
-    except UnicodeDecodeError:
+    try:
+        if content.startswith(
+            (b"\xff\xfe", b"\xfe\xff")
+        ):
+            decoded = content.decode("utf-16")
+
+        else:
+            decoded = content.decode("utf-8-sig")
+
+    except UnicodeDecodeError as error:
         raise ValueError(
             "Unable to decode the CSV file. "
             "Save it using UTF-8 encoding."
+        ) from error
+
+    if "\x00" in decoded:
+        raise ValueError(
+            "The CSV file contains invalid null characters."
         )
+
+    if not decoded.strip():
+        raise ValueError(
+            "The CSV file does not contain column headers."
+        )
+
+    return decoded
+
+
+# Read CSV files without renaming duplicate headers.
+def read_csv_file(content):
+    decoded = decode_csv_content(content)
 
     reader = csv.reader(
         StringIO(decoded, newline=""),
@@ -181,13 +258,8 @@ def read_csv_file(content):
                 "The CSV file does not contain column headers."
             )
 
+        headers = validate_headers(headers)
         column_count = len(headers)
-
-        if column_count > MAX_BATCH_COLUMNS:
-            raise ValueError(
-                f"A maximum of {MAX_BATCH_COLUMNS} "
-                "columns is allowed."
-            )
 
         records = []
 
@@ -207,6 +279,7 @@ def read_csv_file(content):
                     "values than the header defines."
                 )
 
+            # Preserve incomplete rows for validation.
             if len(row) < column_count:
                 row.extend(
                     [None] * (column_count - len(row))
@@ -217,24 +290,168 @@ def read_csv_file(content):
     except csv.Error as error:
         raise ValueError(
             f"Invalid CSV structure: {error}"
-        )
+        ) from error
 
     return build_dataframe(headers, records)
 
 
-# Check the expanded size of an Excel workbook.
+# Validate Excel archive structure and expanded size.
 def validate_excel_archive(content):
-    with ZipFile(BytesIO(content)) as archive:
-        total_size = sum(
-            item.file_size
-            for item in archive.infolist()
+    validate_file_content(content)
+
+    try:
+        with ZipFile(BytesIO(content)) as archive:
+            entries = archive.infolist()
+
+            if not entries:
+                raise ValueError(
+                    "The Excel archive is empty."
+                )
+
+            if len(entries) > MAX_EXCEL_ARCHIVE_ENTRIES:
+                raise ValueError(
+                    "The Excel archive contains too many files."
+                )
+
+            filenames = [
+                entry.filename
+                for entry in entries
+            ]
+
+            if len(filenames) != len(set(filenames)):
+                raise ValueError(
+                    "The Excel archive contains duplicate files."
+                )
+
+            if any(
+                entry.flag_bits & 0x1
+                for entry in entries
+            ):
+                raise ValueError(
+                    "Encrypted Excel files are not supported."
+                )
+
+            total_size = sum(
+                entry.file_size
+                for entry in entries
+            )
+
+            if total_size > MAX_EXCEL_UNCOMPRESSED_BYTES:
+                raise ValueError(
+                    "The expanded Excel file is too large "
+                    "to process safely."
+                )
+
+            required_entries = {
+                "[Content_Types].xml",
+                "_rels/.rels",
+            }
+
+            if not required_entries.issubset(
+                set(filenames)
+            ):
+                raise ValueError(
+                    "Unable to read the Excel file. "
+                    "Make sure it is a valid, "
+                    "unencrypted .xlsx workbook."
+                )
+
+    except BadZipFile as error:
+        raise ValueError(
+            "Unable to read the Excel file. Make sure "
+            "it is a valid, unencrypted .xlsx workbook."
+        ) from error
+
+
+# Check declared worksheet dimensions.
+def validate_worksheet_dimensions(worksheet):
+    if (
+        worksheet.max_column is not None
+        and worksheet.max_column > MAX_BATCH_COLUMNS
+    ):
+        raise ValueError(
+            f"A maximum of {MAX_BATCH_COLUMNS} "
+            "columns is allowed."
         )
 
-        if total_size > MAX_EXCEL_UNCOMPRESSED_BYTES:
+    if (
+        worksheet.max_row is not None
+        and worksheet.max_row > MAX_BATCH_ROWS + 1
+    ):
+        raise ValueError(
+            f"A maximum of {MAX_BATCH_ROWS:,} "
+            "records is allowed."
+        )
+
+
+# Read and validate Excel worksheet headers.
+def extract_excel_headers(rows):
+    headers = next(rows, None)
+
+    if not headers:
+        raise ValueError(
+            "The Excel worksheet contains no headers."
+        )
+
+    headers = list(headers)
+
+    while headers and headers[-1] is None:
+        headers.pop()
+
+    if not headers:
+        raise ValueError(
+            "The Excel worksheet contains no headers."
+        )
+
+    return validate_headers(headers)
+
+
+# Read Excel records while preserving their positions.
+def extract_excel_records(rows, column_count):
+    records = []
+
+    for row_number, row in enumerate(
+        rows,
+        start=2,
+    ):
+        if len(records) >= MAX_BATCH_ROWS:
             raise ValueError(
-                "The expanded Excel file is too large "
-                "to process safely."
+                f"A maximum of {MAX_BATCH_ROWS:,} "
+                "records is allowed."
             )
+
+        row = list(row)
+
+        if any(
+            value is not None
+            for value in row[MAX_BATCH_COLUMNS:]
+        ):
+            raise ValueError(
+                f"A maximum of {MAX_BATCH_COLUMNS} "
+                "columns is allowed."
+            )
+
+        extra_values = row[column_count:]
+
+        if any(
+            value is not None
+            for value in extra_values
+        ):
+            raise ValueError(
+                f"File row {row_number} contains values "
+                "outside the defined header columns."
+            )
+
+        row = row[:column_count]
+
+        if len(row) < column_count:
+            row.extend(
+                [None] * (column_count - len(row))
+            )
+
+        records.append(row)
+
+    return records
 
 
 # Read the first Excel worksheet.
@@ -248,6 +465,7 @@ def read_excel_file(content):
             BytesIO(content),
             read_only=True,
             data_only=True,
+            keep_links=False,
         )
 
         if not workbook.worksheets:
@@ -257,87 +475,21 @@ def read_excel_file(content):
 
         worksheet = workbook.worksheets[0]
 
-        if (
-            worksheet.max_column is not None
-            and worksheet.max_column > MAX_BATCH_COLUMNS
-        ):
-            raise ValueError(
-                f"A maximum of {MAX_BATCH_COLUMNS} "
-                "columns is allowed."
-            )
+        validate_worksheet_dimensions(worksheet)
 
-        if (
-            worksheet.max_row is not None
-            and worksheet.max_row > MAX_BATCH_ROWS + 1
-        ):
-            raise ValueError(
-                f"A maximum of {MAX_BATCH_ROWS:,} "
-                "records is allowed."
-            )
+        # Avoid relying on incorrectly declared worksheet dimensions.
+        worksheet.reset_dimensions()
 
         rows = worksheet.iter_rows(
-            max_col=MAX_BATCH_COLUMNS + 1,
             values_only=True,
         )
 
-        headers = next(rows, None)
+        headers = extract_excel_headers(rows)
 
-        if not headers:
-            raise ValueError(
-                "The Excel worksheet contains no headers."
-            )
-
-        headers = list(headers)
-
-        while headers and headers[-1] is None:
-            headers.pop()
-
-        if not headers:
-            raise ValueError(
-                "The Excel worksheet contains no headers."
-            )
-
-        column_count = len(headers)
-
-        if column_count > MAX_BATCH_COLUMNS:
-            raise ValueError(
-                f"A maximum of {MAX_BATCH_COLUMNS} "
-                "columns is allowed."
-            )
-
-        records = []
-
-        for row_number, row in enumerate(
+        records = extract_excel_records(
             rows,
-            start=2,
-        ):
-            if len(records) >= MAX_BATCH_ROWS:
-                raise ValueError(
-                    f"A maximum of {MAX_BATCH_ROWS:,} "
-                    "records is allowed."
-                )
-
-            row = list(row)
-
-            extra_values = row[column_count:]
-
-            if any(
-                value is not None
-                for value in extra_values
-            ):
-                raise ValueError(
-                    f"File row {row_number} contains values "
-                    "outside the defined header columns."
-                )
-
-            row = row[:column_count]
-
-            if len(row) < column_count:
-                row.extend(
-                    [None] * (column_count - len(row))
-                )
-
-            records.append(row)
+            len(headers),
+        )
 
         return build_dataframe(
             headers,

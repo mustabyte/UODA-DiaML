@@ -1,4 +1,4 @@
-
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -26,6 +26,7 @@ def valid_record():
     }
 
 
+# Test a completely valid batch.
 def test_valid_batch(valid_record):
     dataframe = pd.DataFrame([valid_record])
 
@@ -40,6 +41,7 @@ def test_valid_batch(valid_record):
     assert result.success_rate == 100
 
 
+# Test a missing required column.
 def test_missing_column(valid_record):
     record = valid_record.copy()
     record.pop("Glucose")
@@ -53,6 +55,7 @@ def test_missing_column(valid_record):
     assert "Glucose" in result.missing_columns
 
 
+# Test an empty dataset.
 def test_empty_dataset():
     dataframe = pd.DataFrame(
         columns=FEATURE_COLUMNS
@@ -64,6 +67,7 @@ def test_empty_dataset():
     assert not result.can_predict
 
 
+# Test a missing measurement.
 def test_missing_measurement(valid_record):
     record = {
         **valid_record,
@@ -80,6 +84,7 @@ def test_missing_measurement(valid_record):
     assert result.errors.iloc[0]["File Row"] == 2
 
 
+# Test an invalid numeric measurement.
 def test_invalid_numeric_value(valid_record):
     record = {
         **valid_record,
@@ -94,6 +99,7 @@ def test_invalid_numeric_value(valid_record):
     assert result.errors.iloc[0]["Field"] == "Glucose"
 
 
+# Test a negative measurement.
 def test_negative_measurement(valid_record):
     record = {
         **valid_record,
@@ -108,6 +114,7 @@ def test_negative_measurement(valid_record):
     assert result.errors.iloc[0]["Field"] == "BMI"
 
 
+# Test a fractional integer measurement.
 def test_invalid_integer(valid_record):
     record = {
         **valid_record,
@@ -122,6 +129,7 @@ def test_invalid_integer(valid_record):
     assert result.errors.iloc[0]["Field"] == "Age"
 
 
+# Test multiple errors in a single record.
 def test_multiple_errors_in_one_row(valid_record):
     record = {
         **valid_record,
@@ -144,6 +152,7 @@ def test_multiple_errors_in_one_row(valid_record):
     }
 
 
+# Test an accepted record containing a warning.
 def test_warning_record(valid_record):
     record = {
         **valid_record,
@@ -162,6 +171,7 @@ def test_warning_record(valid_record):
     assert result.can_predict
 
 
+# Test a mixture of valid and invalid records.
 def test_mixed_valid_and_invalid_rows(valid_record):
     dataframe = pd.DataFrame([
         valid_record,
@@ -181,6 +191,7 @@ def test_mixed_valid_and_invalid_rows(valid_record):
     assert result.status == "partially_valid"
 
 
+# Test preservation of original file row numbers.
 def test_original_row_numbers(valid_record):
     dataframe = pd.DataFrame([
         valid_record,
@@ -197,6 +208,7 @@ def test_original_row_numbers(valid_record):
     ].tolist() == [3]
 
 
+# Test handling of additional dataset columns.
 def test_extra_columns(valid_record):
     dataframe = pd.DataFrame([
         {**valid_record, "Outcome": 1}
@@ -210,6 +222,7 @@ def test_extra_columns(valid_record):
     assert "Outcome" not in result.valid_data.columns
 
 
+# Test normalization of measurement column names.
 def test_column_normalization(valid_record):
     dataframe = pd.DataFrame([valid_record])
 
@@ -229,6 +242,7 @@ def test_column_normalization(valid_record):
     ]
 
 
+# Test duplicate normalized column names.
 def test_duplicate_columns(valid_record):
     dataframe = pd.DataFrame([valid_record])
 
@@ -240,6 +254,7 @@ def test_duplicate_columns(valid_record):
     assert "Glucose" in result.duplicate_columns
 
 
+# Test duplicate record warnings.
 def test_duplicate_records(valid_record):
     dataframe = pd.DataFrame([
         valid_record,
@@ -257,6 +272,7 @@ def test_duplicate_records(valid_record):
     ].tolist()
 
 
+# Test conversion of numeric strings.
 def test_numeric_strings(valid_record):
     record = {
         feature: str(value)
@@ -271,6 +287,7 @@ def test_numeric_strings(valid_record):
     assert result.invalid_rows == 0
 
 
+# Test infinite measurement rejection.
 def test_infinite_measurement(valid_record):
     record = {
         **valid_record,
@@ -284,6 +301,7 @@ def test_infinite_measurement(valid_record):
     assert result.invalid_rows == 1
 
 
+# Test whitespace-only measurements.
 def test_whitespace_measurement(valid_record):
     record = {
         **valid_record,
@@ -301,6 +319,7 @@ def test_whitespace_measurement(valid_record):
     ] == "(Empty)"
 
 
+# Test the maximum permitted batch size.
 def test_maximum_batch_size(valid_record):
     dataframe = pd.DataFrame(
         [valid_record] * (MAX_BATCH_ROWS + 1)
@@ -312,6 +331,7 @@ def test_maximum_batch_size(valid_record):
     assert not result.can_predict
 
 
+# Test preparation of accepted model inputs.
 def test_prepare_batch_dataframe(valid_record):
     dataframe = pd.DataFrame([
         valid_record,
@@ -327,6 +347,7 @@ def test_prepare_batch_dataframe(valid_record):
     assert "File Row" not in prepared.columns
 
 
+# Test preparation without accepted records.
 def test_prepare_batch_without_valid_rows(valid_record):
     dataframe = pd.DataFrame([
         {**valid_record, "Glucose": None}
@@ -338,6 +359,7 @@ def test_prepare_batch_without_valid_rows(valid_record):
         prepare_batch_dataframe(result)
 
 
+# Test automatic restoration of feature order.
 def test_incorrect_column_order(valid_record):
     dataframe = pd.DataFrame([valid_record])
 
@@ -352,3 +374,327 @@ def test_incorrect_column_order(valid_record):
     prepared = prepare_batch_dataframe(result)
 
     assert list(prepared.columns) == FEATURE_COLUMNS
+
+
+# Additional validation and data quality tests.
+
+
+# Test that validation does not modify the uploaded dataset.
+def test_original_dataframe_unchanged(valid_record):
+    dataframe = pd.DataFrame([
+        valid_record,
+        {**valid_record, "Glucose": None},
+    ])
+
+    original = dataframe.copy(deep=True)
+
+    validate_batch_input(dataframe)
+
+    pd.testing.assert_frame_equal(
+        dataframe,
+        original,
+    )
+
+
+# Test a dataset without any required columns.
+def test_all_required_columns_missing():
+    dataframe = pd.DataFrame({
+        "Unknown": [100],
+    })
+
+    result = validate_batch_input(dataframe)
+
+    assert not result.is_file_valid
+    assert not result.can_predict
+
+    assert set(result.missing_columns) == set(
+        FEATURE_COLUMNS
+    )
+
+
+# Test exact duplicate column names.
+def test_exact_duplicate_columns(valid_record):
+    dataframe = pd.DataFrame([valid_record])
+
+    dataframe = pd.concat(
+        [dataframe, dataframe[["Glucose"]]],
+        axis=1,
+    )
+
+    result = validate_batch_input(dataframe)
+
+    assert not result.is_file_valid
+    assert not result.can_predict
+    assert "Glucose" in result.duplicate_columns
+
+
+# Test a completely invalid batch.
+def test_all_records_invalid(valid_record):
+    dataframe = pd.DataFrame([
+        {**valid_record, "Glucose": None},
+        {**valid_record, "BMI": -10},
+        {**valid_record, "Age": "invalid"},
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.total_rows == 3
+    assert result.valid_rows == 0
+    assert result.invalid_rows == 3
+    assert result.success_rate == 0
+    assert not result.can_predict
+
+
+# Test NumPy missing values.
+def test_nan_measurement(valid_record):
+    dataframe = pd.DataFrame([
+        {**valid_record, "BMI": np.nan}
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.invalid_rows == 1
+    assert result.valid_rows == 0
+    assert "BMI" in result.errors["Field"].tolist()
+
+
+# Test negative infinity rejection.
+def test_negative_infinite_measurement(valid_record):
+    dataframe = pd.DataFrame([
+        {**valid_record, "Glucose": -np.inf}
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.invalid_rows == 1
+    assert result.valid_rows == 0
+
+
+# Test invalid zero placeholders in medical measurements.
+@pytest.mark.parametrize(
+    "feature",
+    [
+        "Glucose",
+        "BloodPressure",
+        "SkinThickness",
+        "Insulin",
+        "BMI",
+    ],
+)
+def test_invalid_zero_measurements(valid_record, feature):
+    dataframe = pd.DataFrame([
+        {**valid_record, feature: 0}
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.invalid_rows == 1
+    assert result.valid_rows == 0
+    assert feature in result.errors["Field"].tolist()
+
+
+# Test valid zero pregnancy counts.
+def test_zero_pregnancies_accepted(valid_record):
+    dataframe = pd.DataFrame([
+        {**valid_record, "Pregnancies": 0}
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.valid_rows == 1
+    assert result.invalid_rows == 0
+
+    assert result.valid_data.iloc[0][
+        "Pregnancies"
+    ] == 0
+
+
+# Test the minimum supported age.
+def test_minimum_age_boundary(valid_record):
+    dataframe = pd.DataFrame([
+        {**valid_record, "Age": 21}
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.valid_rows == 1
+    assert result.invalid_rows == 0
+
+
+# Test rejection below the minimum supported age.
+def test_age_below_minimum(valid_record):
+    dataframe = pd.DataFrame([
+        {**valid_record, "Age": 20}
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.invalid_rows == 1
+    assert "Age" in result.errors["Field"].tolist()
+
+
+# Test the maximum supported age.
+def test_maximum_age_boundary(valid_record):
+    dataframe = pd.DataFrame([
+        {**valid_record, "Age": 120}
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.valid_rows == 1
+    assert result.invalid_rows == 0
+    assert result.warning_rows == 1
+
+
+# Test rejection above the maximum supported age.
+def test_age_above_maximum(valid_record):
+    dataframe = pd.DataFrame([
+        {**valid_record, "Age": 121}
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.invalid_rows == 1
+    assert "Age" in result.errors["Field"].tolist()
+
+
+# Test decimal measurement preservation.
+def test_decimal_measurement_preservation(valid_record):
+    dataframe = pd.DataFrame([
+        {
+            **valid_record,
+            "BMI": 28.75,
+            "DiabetesPedigreeFunction": 0.625,
+        }
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.valid_rows == 1
+
+    prepared = prepare_batch_dataframe(result)
+
+    assert prepared.iloc[0]["BMI"] == pytest.approx(
+        28.75
+    )
+
+    assert prepared.iloc[0][
+        "DiabetesPedigreeFunction"
+    ] == pytest.approx(0.625)
+
+
+# Test multiple warnings within one accepted record.
+def test_multiple_warnings_single_record(valid_record):
+    dataframe = pd.DataFrame([
+        {
+            **valid_record,
+            "Glucose": 280,
+            "BMI": 55,
+            "Age": 90,
+        }
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.valid_rows == 1
+    assert result.invalid_rows == 0
+    assert result.warning_rows == 1
+    assert result.clean_rows == 0
+
+    assert {
+        "Glucose",
+        "BMI",
+        "Age",
+    }.issubset(
+        set(result.warnings["Field"])
+    )
+
+
+# Test duplicate detection after numeric conversion.
+def test_duplicate_numeric_string_records(valid_record):
+    string_record = {
+        feature: str(value)
+        for feature, value in valid_record.items()
+    }
+
+    dataframe = pd.DataFrame([
+        valid_record,
+        string_record,
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.valid_rows == 2
+    assert result.invalid_rows == 0
+    assert result.warning_rows == 1
+
+    assert "Entire Record" in result.warnings[
+        "Field"
+    ].tolist()
+
+
+# Test file row numbering with a custom dataframe index.
+def test_custom_dataframe_index(valid_record):
+    dataframe = pd.DataFrame(
+        [
+            valid_record,
+            {**valid_record, "BMI": -10},
+            {**valid_record, "Glucose": 120},
+        ],
+        index=[100, 200, 300],
+    )
+
+    result = validate_batch_input(dataframe)
+
+    assert result.valid_data[
+        "File Row"
+    ].tolist() == [2, 4]
+
+    assert result.invalid_data[
+        "File Row"
+    ].tolist() == [3]
+
+
+# Test the consistency of validation summary counts.
+def test_validation_summary_consistency(valid_record):
+    dataframe = pd.DataFrame([
+        valid_record,
+        {**valid_record, "Glucose": 280},
+        {**valid_record, "BMI": -10},
+        {**valid_record, "Age": 45},
+    ])
+
+    result = validate_batch_input(dataframe)
+
+    assert result.total_rows == (
+        result.valid_rows + result.invalid_rows
+    )
+
+    assert result.valid_rows == (
+        result.clean_rows + result.warning_rows
+    )
+
+    assert len(result.valid_data) == result.valid_rows
+    assert len(result.invalid_data) == result.invalid_rows
+
+    assert result.success_rate == pytest.approx(75)
+
+
+# Test that prepared measurements are independent copies.
+def test_prepared_dataframe_independence(valid_record):
+    dataframe = pd.DataFrame([valid_record])
+
+    result = validate_batch_input(dataframe)
+
+    prepared = prepare_batch_dataframe(result)
+
+    prepared.loc[
+        prepared.index[0],
+        "Glucose",
+    ] = 200
+
+    assert result.valid_data.iloc[0][
+        "Glucose"
+    ] == 145
+
+    assert dataframe.iloc[0]["Glucose"] == 145
