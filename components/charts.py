@@ -1,8 +1,13 @@
-
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+
+from components.analytics import (
+    FEATURE_COLUMNS,
+    MISSING_ZERO_FEATURES,
+    clean_measurements,
+)
 
 
 # Keep the dashboard's chart colors consistent.
@@ -14,24 +19,7 @@ CHART_COLORS = {
     "Positive": POSITIVE_COLOR,
 }
 
-EXPLORER_FEATURES = [
-    "Pregnancies",
-    "Glucose",
-    "BloodPressure",
-    "SkinThickness",
-    "Insulin",
-    "BMI",
-    "DiabetesPedigreeFunction",
-    "Age",
-]
-
-MISSING_ZERO_FEATURES = {
-    "Glucose",
-    "BloodPressure",
-    "SkinThickness",
-    "Insulin",
-    "BMI",
-}
+EXPLORER_FEATURES = FEATURE_COLUMNS.copy()
 
 AGE_GROUP_LABELS = [
     "21–30",
@@ -73,15 +61,9 @@ def style_chart(fig, height=350):
     return fig
 
 
-# Replace invalid zero placeholders without changing the original data.
+# Use centralized measurement cleaning for exploratory charts.
 def prepare_explorer_data(df: pd.DataFrame) -> pd.DataFrame:
-    cleaned = df.copy()
-
-    for feature in MISSING_ZERO_FEATURES:
-        if feature in cleaned.columns:
-            cleaned[feature] = cleaned[feature].replace(0, np.nan)
-
-    return cleaned
+    return clean_measurements(df)
 
 
 # Display positive and negative outcome proportions.
@@ -133,7 +115,7 @@ def create_outcome_chart(df: pd.DataFrame) -> go.Figure:
     return style_chart(fig, height=350)
 
 
-# Create an outcome-colored histogram.
+# Create an outcome-colored histogram for any input feature.
 def create_distribution_chart(
     df: pd.DataFrame,
     feature: str,
@@ -141,15 +123,42 @@ def create_distribution_chart(
     x_label: str,
     bins: int = 25,
 ) -> go.Figure:
-    if feature not in {"Glucose", "BMI", "Age"}:
-        raise ValueError(f"Unsupported chart feature: {feature}")
+    if feature not in EXPLORER_FEATURES:
+        raise ValueError(
+            f"Unsupported chart feature: {feature}"
+        )
+
+    if not isinstance(bins, int) or isinstance(bins, bool):
+        raise ValueError("Histogram bins must be an integer.")
 
     if not 5 <= bins <= 100:
-        raise ValueError("Histogram bins must be between 5 and 100.")
+        raise ValueError(
+            "Histogram bins must be between 5 and 100."
+        )
 
     cleaned = prepare_explorer_data(df)
 
-    chart_df = cleaned[[feature, "Outcome"]].dropna().copy()
+    chart_df = cleaned.loc[
+        cleaned["Outcome"].isin([0, 1]),
+        [feature, "Outcome"],
+    ].dropna().copy()
+
+    # Handle datasets without valid measurements.
+    if chart_df.empty:
+        fig = go.Figure()
+
+        fig.add_annotation(
+            text="No valid measurements available.",
+            showarrow=False,
+        )
+
+        fig.update_layout(
+            title=title,
+            xaxis_title=x_label,
+            yaxis_title="Number of Records",
+        )
+
+        return style_chart(fig, height=380)
 
     chart_df["Outcome Label"] = chart_df["Outcome"].map(
         {0: "Negative", 1: "Positive"}
@@ -248,10 +257,14 @@ def create_scatter_chart(
     y_feature: str = "BMI",
 ) -> go.Figure:
     if x_feature not in EXPLORER_FEATURES:
-        raise ValueError(f"Unsupported X-axis feature: {x_feature}")
+        raise ValueError(
+            f"Unsupported X-axis feature: {x_feature}"
+        )
 
     if y_feature not in EXPLORER_FEATURES:
-        raise ValueError(f"Unsupported Y-axis feature: {y_feature}")
+        raise ValueError(
+            f"Unsupported Y-axis feature: {y_feature}"
+        )
 
     if x_feature == y_feature:
         raise ValueError("Choose two different features.")
@@ -446,7 +459,9 @@ def create_parallel_coordinates_chart(
         raise ValueError("Selected features must be unique.")
 
     if any(feature not in EXPLORER_FEATURES for feature in features):
-        raise ValueError("One or more selected features are unsupported.")
+        raise ValueError(
+            "One or more selected features are unsupported."
+        )
 
     cleaned = prepare_explorer_data(df)
 

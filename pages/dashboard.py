@@ -1,8 +1,20 @@
-
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+
+from components.analytics import (
+    FEATURE_COLUMNS,
+    REQUIRED_COLUMNS,
+    MISSING_ZERO_FEATURES,
+    clean_measurements,
+    validate_analytics_data,
+    calculate_dashboard_statistics,
+    calculate_feature_statistics,
+    calculate_percentage,
+    build_feature_summary,
+    build_outlier_summary,
+)
 
 from components.charts import (
     EXPLORER_FEATURES,
@@ -19,27 +31,6 @@ from components.charts import (
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_PATH = BASE_DIR / "data" / "diabetes.csv"
-
-FEATURE_COLUMNS = [
-    "Pregnancies",
-    "Glucose",
-    "BloodPressure",
-    "SkinThickness",
-    "Insulin",
-    "BMI",
-    "DiabetesPedigreeFunction",
-    "Age",
-]
-
-REQUIRED_COLUMNS = FEATURE_COLUMNS + ["Outcome"]
-
-MISSING_ZERO_FEATURES = [
-    "Glucose",
-    "BloodPressure",
-    "SkinThickness",
-    "Insulin",
-    "BMI",
-]
 
 FEATURE_LABELS = {
     "Pregnancies": "Pregnancies",
@@ -263,11 +254,7 @@ def load_dashboard_data():
 
     dataframe.columns = REQUIRED_COLUMNS
 
-    for column in REQUIRED_COLUMNS:
-        dataframe[column] = pd.to_numeric(
-            dataframe[column],
-            errors="raise",
-        )
+    dataframe = validate_analytics_data(dataframe)
 
     if dataframe[REQUIRED_COLUMNS].isna().any().any():
         raise ValueError(
@@ -280,19 +267,6 @@ def load_dashboard_data():
         )
 
     return dataframe
-
-
-# Replace missing measurement placeholders for analysis.
-def clean_measurements(dataframe):
-    cleaned = dataframe.copy()
-
-    for feature in MISSING_ZERO_FEATURES:
-        cleaned[feature] = cleaned[feature].replace(
-            0,
-            float("nan"),
-        )
-
-    return cleaned
 
 
 # Return readable measurement names.
@@ -314,55 +288,6 @@ def format_statistic(value, decimals=1):
         return "N/A"
 
     return f"{value:,.{decimals}f}"
-
-
-# Calculate dataset-level summary statistics.
-def calculate_dashboard_statistics(dataframe):
-    total = len(dataframe)
-
-    positive = int(
-        (dataframe["Outcome"] == 1).sum()
-    )
-
-    negative = int(
-        (dataframe["Outcome"] == 0).sum()
-    )
-
-    cleaned = clean_measurements(dataframe)
-
-    missing_counts = {
-        feature: int(
-            (dataframe[feature] == 0).sum()
-        )
-        for feature in MISSING_ZERO_FEATURES
-    }
-
-    incomplete_records = int(
-        dataframe[MISSING_ZERO_FEATURES]
-        .eq(0)
-        .any(axis=1)
-        .sum()
-    )
-
-    return {
-        "total": total,
-        "positive": positive,
-        "negative": negative,
-        "positive_rate": positive / total * 100,
-        "negative_rate": negative / total * 100,
-        "average_glucose": cleaned["Glucose"].mean(),
-        "average_bmi": cleaned["BMI"].mean(),
-        "average_age": cleaned["Age"].mean(),
-        "missing_counts": missing_counts,
-        "total_missing": sum(missing_counts.values()),
-        "incomplete_records": incomplete_records,
-        "complete_records": total - incomplete_records,
-        "class_ratio": (
-            negative / positive
-            if positive > 0
-            else None
-        ),
-    }
 
 
 # Render a reusable summary card.
@@ -642,7 +567,7 @@ def build_quality_table(statistics):
                 statistics["total"] - count
             ),
             "Missing Rate": (
-                count / statistics["total"] * 100
+                calculate_percentage(count, statistics["total"])
             ),
         })
 
@@ -676,7 +601,7 @@ def render_data_quality(statistics):
 
             for feature, count in sorted_counts:
                 percentage = (
-                    count / statistics["total"] * 100
+                    calculate_percentage(count, statistics["total"])
                 )
 
                 render_progress_bar(
@@ -695,15 +620,15 @@ def render_data_quality(statistics):
             )
 
             complete_rate = (
-                statistics["complete_records"]
-                / statistics["total"]
-                * 100
+                calculate_percentage(
+                    statistics["complete_records"], statistics["total"]
+                )
             )
 
             incomplete_rate = (
-                statistics["incomplete_records"]
-                / statistics["total"]
-                * 100
+                calculate_percentage(
+                    statistics["incomplete_records"], statistics["total"]
+                )
             )
 
             st.html(
@@ -986,26 +911,14 @@ def render_explorer_filters(dataframe):
 
 # Render summary statistics for a selected measurement.
 def render_measurement_statistics(dataframe, feature):
-    values = dataframe[feature].copy()
-
-    if feature in MISSING_ZERO_FEATURES:
-        values = values.replace(
-            0,
-            float("nan"),
-        )
-
-    values = values.dropna()
-
+    summary = calculate_feature_statistics(dataframe, feature)
     columns = st.columns(4)
 
     statistics = [
-        ("Valid Records", f"{len(values):,}"),
-        ("Mean", format_statistic(values.mean(), 2)),
-        ("Median", format_statistic(values.median(), 2)),
-        (
-            "Std. Deviation",
-            format_statistic(values.std(), 2),
-        ),
+        ("Valid Records", f"{summary['valid_records']:,}"),
+        ("Mean", format_statistic(summary["mean"], 2)),
+        ("Median", format_statistic(summary["median"], 2)),
+        ("Std. Deviation", format_statistic(summary["std"], 2)),
     ]
 
     for column, (label, value) in zip(
@@ -1243,32 +1156,25 @@ def build_comparison_statistics(
     dataframe,
     feature,
 ):
-    cleaned = clean_measurements(dataframe)
-
     records = []
 
-    for outcome, label in [
-        (0, "Negative"),
-        (1, "Positive"),
-    ]:
-        values = cleaned.loc[
-            cleaned["Outcome"] == outcome,
-            feature,
-        ].dropna()
+    for outcome, label in [(0, "Negative"), (1, "Positive")]:
+        group = dataframe.loc[dataframe["Outcome"] == outcome]
+        summary = calculate_feature_statistics(group, feature)
 
-        if values.empty:
+        if not summary["valid_records"]:
             continue
 
         records.append({
             "Outcome": label,
-            "Records": len(values),
-            "Mean": values.mean(),
-            "Median": values.median(),
-            "Std. Deviation": values.std(),
-            "Minimum": values.min(),
-            "Q1": values.quantile(0.25),
-            "Q3": values.quantile(0.75),
-            "Maximum": values.max(),
+            "Records": summary["valid_records"],
+            "Mean": summary["mean"],
+            "Median": summary["median"],
+            "Std. Deviation": summary["std"],
+            "Minimum": summary["minimum"],
+            "Q1": summary["q1"],
+            "Q3": summary["q3"],
+            "Maximum": summary["maximum"],
         })
 
     return pd.DataFrame(records)
@@ -1520,6 +1426,14 @@ def render_multivariable(dataframe):
 
 # Render dataset reference information and raw records.
 def render_explorer_resources(dataframe):
+    with st.expander("Detailed Measurement Statistics"):
+        st.caption("Descriptive statistics for the selected records. Missing zero placeholders are excluded.")
+        st.dataframe(build_feature_summary(dataframe).round(3), width="stretch", hide_index=True)
+
+    with st.expander("Potential Outlier Analysis"):
+        st.caption("IQR-based flags are exploratory only. No records are removed and the trained model is unchanged.")
+        st.dataframe(build_outlier_summary(dataframe).round(3), width="stretch", hide_index=True)
+
     with st.expander("Dataset Feature Descriptions"):
         feature_table = pd.DataFrame([
             {

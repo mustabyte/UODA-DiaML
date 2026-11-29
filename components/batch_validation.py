@@ -1,6 +1,7 @@
-
 from dataclasses import dataclass, field
+import unicodedata
 
+import numpy as np
 import pandas as pd
 
 from components.validation import (
@@ -13,6 +14,18 @@ from components.validation import (
 MAX_BATCH_ROWS = 5000
 
 ROW_NUMBER_COLUMN = "File Row"
+
+VALID_COLUMNS = [
+    ROW_NUMBER_COLUMN,
+    *FEATURE_COLUMNS,
+]
+
+INVALID_COLUMNS = [
+    ROW_NUMBER_COLUMN,
+    *FEATURE_COLUMNS,
+    "Error Count",
+    "Errors",
+]
 
 ERROR_COLUMNS = [
     ROW_NUMBER_COLUMN,
@@ -28,6 +41,11 @@ WARNING_COLUMNS = [
     "Warning",
 ]
 
+FEATURE_LOOKUP = {
+    feature.casefold(): feature
+    for feature in FEATURE_COLUMNS
+}
+
 
 # Store all batch validation results.
 @dataclass
@@ -40,12 +58,14 @@ class BatchValidationResult:
 
     valid_data: pd.DataFrame = field(
         default_factory=lambda: pd.DataFrame(
-            columns=[ROW_NUMBER_COLUMN, *FEATURE_COLUMNS]
+            columns=VALID_COLUMNS
         )
     )
 
     invalid_data: pd.DataFrame = field(
-        default_factory=pd.DataFrame
+        default_factory=lambda: pd.DataFrame(
+            columns=INVALID_COLUMNS
+        )
     )
 
     errors: pd.DataFrame = field(
@@ -126,14 +146,14 @@ class BatchValidationResult:
 
 # Normalize column names to match the trained model.
 def normalize_column_name(column):
-    column = str(column).strip().lstrip("\ufeff").strip()
+    column = unicodedata.normalize(
+        "NFKC",
+        str(column),
+    )
 
-    feature_lookup = {
-        feature.casefold(): feature
-        for feature in FEATURE_COLUMNS
-    }
+    column = column.strip().lstrip("\ufeff").strip()
 
-    return feature_lookup.get(
+    return FEATURE_LOOKUP.get(
         column.casefold(),
         column,
     )
@@ -210,11 +230,13 @@ def validate_batch_structure(dataframe, result):
         )
 
     # Identify columns that are not used by the model.
-    result.extra_columns = [
-        column
-        for column in dataframe.columns
-        if column not in FEATURE_COLUMNS
-    ]
+    result.extra_columns = list(
+        dict.fromkeys(
+            column
+            for column in dataframe.columns
+            if column not in FEATURE_COLUMNS
+        )
+    )
 
     if result.extra_columns:
         result.file_warnings.append(
@@ -222,6 +244,7 @@ def validate_batch_structure(dataframe, result):
             + ", ".join(result.extra_columns)
         )
 
+    # Report automatically corrected column names.
     changed_columns = [
         f"{original!r} → {normalized!r}"
         for original, normalized in zip(
@@ -240,8 +263,36 @@ def validate_batch_structure(dataframe, result):
     if result.file_errors:
         return None
 
-    # Keep only the required features in the correct order.
+    # Preserve the feature order required by the model.
     return dataframe.loc[:, FEATURE_COLUMNS].copy()
+
+
+# Build a standardized validation error record.
+def build_error_record(row_number, feature, value, message):
+    return {
+        ROW_NUMBER_COLUMN: row_number,
+        "Field": feature,
+        "Entered Value": format_entered_value(value),
+        "Issue": message,
+    }
+
+
+# Build a standardized validation warning record.
+def build_warning_record(row_number, feature, value, message):
+    return {
+        ROW_NUMBER_COLUMN: row_number,
+        "Field": feature,
+        "Entered Value": format_entered_value(value),
+        "Warning": message,
+    }
+
+
+# Generate a signature using validated numeric measurements.
+def build_record_signature(cleaned_data):
+    return tuple(
+        cleaned_data[feature]
+        for feature in FEATURE_COLUMNS
+    )
 
 
 # Validate every measurement in every uploaded record.
@@ -263,15 +314,14 @@ def validate_batch_input(dataframe):
 
     seen_records = {}
 
-    # Start at row 2 because row 1 contains column headers.
-    for row_number, (_, row) in enumerate(
-        prepared_data.iterrows(),
+    # Preserve original cell values and positional file row numbers.
+    for row_number, values in enumerate(
+        prepared_data.itertuples(index=False, name=None),
         start=2,
     ):
-        measurements = {
-            feature: row[feature]
-            for feature in FEATURE_COLUMNS
-        }
+        measurements = dict(
+            zip(FEATURE_COLUMNS, values)
+        )
 
         validation = validate_prediction_input(
             measurements
@@ -279,28 +329,29 @@ def validate_batch_input(dataframe):
 
         row_warnings = []
 
-        # Collect every invalid measurement in the record.
+        # Collect every invalid measurement.
         for feature, message in validation.errors.items():
-            error_records.append({
-                ROW_NUMBER_COLUMN: row_number,
-                "Field": feature,
-                "Entered Value": format_entered_value(
-                    measurements.get(feature)
-                ),
-                "Issue": message,
-            })
+            error_records.append(
+                build_error_record(
+                    row_number,
+                    feature,
+                    measurements.get(feature),
+                    message,
+                )
+            )
 
         # Collect unusual but acceptable measurements.
         for feature, message in validation.warnings.items():
-            row_warnings.append({
-                ROW_NUMBER_COLUMN: row_number,
-                "Field": feature,
-                "Entered Value": format_entered_value(
-                    measurements.get(feature)
-                ),
-                "Warning": message,
-            })
+            row_warnings.append(
+                build_warning_record(
+                    row_number,
+                    feature,
+                    measurements.get(feature),
+                    message,
+                )
+            )
 
+        # Preserve rejected records for validation reports.
         if not validation.is_valid:
             invalid_records.append({
                 ROW_NUMBER_COLUMN: row_number,
@@ -316,25 +367,26 @@ def validate_batch_input(dataframe):
 
         cleaned_data = validation.cleaned_data
 
-        # Detect identical records after numeric conversion.
-        record_signature = tuple(
-            cleaned_data[feature]
-            for feature in FEATURE_COLUMNS
+        record_signature = build_record_signature(
+            cleaned_data
         )
 
+        # Retain duplicates and reference the first accepted record.
         if record_signature in seen_records:
             original_row = seen_records[record_signature]
 
-            row_warnings.append({
-                ROW_NUMBER_COLUMN: row_number,
-                "Field": "Entire Record",
-                "Entered Value": "Duplicate measurements",
-                "Warning": (
-                    f"This record contains the same measurements "
-                    f"as file row {original_row}. "
-                    "The record has been retained."
-                ),
-            })
+            row_warnings.append(
+                build_warning_record(
+                    row_number,
+                    "Entire Record",
+                    "Duplicate measurements",
+                    (
+                        "This record contains the same measurements "
+                        f"as file row {original_row}. "
+                        "The record has been retained."
+                    ),
+                )
+            )
 
         else:
             seen_records[record_signature] = row_number
@@ -352,20 +404,15 @@ def validate_batch_input(dataframe):
             **cleaned_data,
         })
 
-    # Convert collected records into reusable DataFrames.
+    # Convert collected records into consistent result tables.
     result.valid_data = pd.DataFrame(
         valid_records,
-        columns=[ROW_NUMBER_COLUMN, *FEATURE_COLUMNS],
+        columns=VALID_COLUMNS,
     )
 
     result.invalid_data = pd.DataFrame(
         invalid_records,
-        columns=[
-            ROW_NUMBER_COLUMN,
-            *FEATURE_COLUMNS,
-            "Error Count",
-            "Errors",
-        ],
+        columns=INVALID_COLUMNS,
     )
 
     result.errors = pd.DataFrame(
@@ -399,7 +446,90 @@ def prepare_batch_dataframe(validation_result):
             "No valid batch records are available for prediction."
         )
 
-    return validation_result.valid_data.loc[
+    valid_data = validation_result.valid_data
+
+    if not isinstance(valid_data, pd.DataFrame):
+        raise TypeError(
+            "Validated batch data must be a pandas DataFrame."
+        )
+
+    if valid_data.empty:
+        raise ValueError(
+            "The validated batch dataset is empty."
+        )
+
+    if valid_data.columns.duplicated().any():
+        raise ValueError(
+            "Validated batch data contains duplicate columns."
+        )
+
+    # Verify the accepted record count.
+    if len(valid_data) != validation_result.valid_rows:
+        raise ValueError(
+            "The validated record count does not match the batch summary."
+        )
+
+    missing_columns = [
+        feature
+        for feature in FEATURE_COLUMNS
+        if feature not in valid_data.columns
+    ]
+
+    if missing_columns:
+        raise ValueError(
+            "Validated batch data is missing required features: "
+            + ", ".join(missing_columns)
+        )
+
+    prepared_data = valid_data.loc[
         :,
         FEATURE_COLUMNS,
     ].copy()
+
+    # Reject complex measurements before numeric conversion.
+    if any(
+        isinstance(value, (complex, np.complexfloating))
+        for value in prepared_data.to_numpy(dtype=object).flat
+    ):
+        raise ValueError(
+            "Validated batch data contains complex measurements."
+        )
+
+    # Reject unexpected nonnumeric measurements.
+    try:
+        prepared_data = prepared_data.apply(
+            pd.to_numeric,
+            errors="raise",
+        )
+
+    except (ValueError, TypeError, OverflowError) as error:
+        raise ValueError(
+            "Validated batch data contains nonnumeric measurements."
+        ) from error
+
+    # Prevent complex-to-real conversion.
+    if any(
+        pd.api.types.is_complex_dtype(dtype)
+        for dtype in prepared_data.dtypes
+    ):
+        raise ValueError(
+            "Validated batch data contains complex measurements."
+        )
+
+    # Reject missing or infinite measurements before prediction.
+    numeric_values = prepared_data.to_numpy(
+        dtype=float,
+        na_value=np.nan,
+    )
+
+    if not np.isfinite(numeric_values).all():
+        raise ValueError(
+            "Validated batch data contains missing or infinite values."
+        )
+
+    if (numeric_values < 0).any():
+        raise ValueError(
+            "Validated batch data contains negative measurements."
+        )
+
+    return prepared_data
