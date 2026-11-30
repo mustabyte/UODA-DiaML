@@ -17,7 +17,9 @@ An interactive machine learning platform for diabetes prediction, exploratory da
 
 ![Version](https://img.shields.io/badge/Version-1.0.0-0D9488?style=flat-square)
 ![Purpose](https://img.shields.io/badge/Purpose-Educational-blue?style=flat-square)
-![Status](https://img.shields.io/badge/Development-Completed-success?style=flat-square)
+![Status](https://img.shields.io/badge/Status-Deployed-success?style=flat-square)
+
+[![Live Application](https://img.shields.io/badge/Live_Application-Launch_UODA_DiaML-0D9488?style=for-the-badge&logo=streamlit&logoColor=white)](https://uoda-diaml.streamlit.app/)
 
 **University of Development Alternative (UODA)**
 
@@ -25,6 +27,7 @@ Department of Computer Science and Engineering
 
 Machine Learning Group Project — Group 6
 
+[Live Application](https://uoda-diaml.streamlit.app/) •
 [Features](#key-features) •
 [Model Performance](#model-performance) •
 [Installation](#installation-and-setup) •
@@ -50,7 +53,9 @@ Machine Learning Group Project — Group 6
 - [Input Measurements](#input-measurements)
 - [Project Structure](#project-structure)
 - [Installation and Setup](#installation-and-setup)
+- [Cloud Deployment](#cloud-deployment)
 - [Application Usage](#application-usage)
+- [Database Integration](#database-integration)
 - [Testing and Quality Assurance](#testing-and-quality-assurance)
 - [Documentation](#documentation)
 - [Project Team](#project-team)
@@ -77,9 +82,13 @@ Unlike a conventional machine learning project limited to model training and pre
 - Interactive model performance evaluation.
 - Personalized PDF report generation.
 
-The project demonstrates an end-to-end machine learning workflow, from dataset preparation and model evaluation to application development and database integration.
+The project demonstrates an end-to-end machine learning workflow, from dataset preparation and model evaluation to application development, database integration and cloud deployment.
 
-> **Educational Use Only:** UODA DiaML is not a medical diagnostic tool and must not be used for clinical decisions.
+The application is publicly accessible through Streamlit Community Cloud.
+
+**Live Application:** https://uoda-diaml.streamlit.app/
+
+> **Educational Use Only:** UODA DiaML is not a medical diagnostic tool and must not be used for clinical decisions. Use fictional or synthetic demonstration measurements only. Do not submit confidential patient information.
 
 ---
 
@@ -98,6 +107,7 @@ The primary objectives of UODA DiaML are to:
 - Provide interactive hypothetical prediction simulations.
 - Generate structured and downloadable prediction reports.
 - Maintain a modular, documented and testable software architecture.
+- Deploy a publicly accessible machine learning application.
 
 ---
 
@@ -186,7 +196,7 @@ A database-integrated interface for reviewing previously saved predictions.
 - Paginated record tables.
 - Detailed measurement inspection.
 - Batch-level statistical summaries.
-- Saved prediction and history reports.
+- PDF reports for selected saved predictions and saved batches.
 
 ### 6. Model Analytics
 
@@ -229,6 +239,10 @@ The What-If Simulator allows users to establish an original measurement profile,
 
 The simulator provides an educational demonstration of model sensitivity to input changes without retraining the model or modifying saved prediction records.
 
+The saved prediction selector intentionally retrieves the 50 most recent prediction records to maintain a manageable and responsive selection interface.
+
+Older records remain accessible through Prediction History.
+
 ### Personalized Prediction Report Generator
 
 The report generation system converts application results into structured, downloadable PDF documents.
@@ -239,7 +253,7 @@ The report generation system converts application results into structured, downl
 | What-If Simulation Report | What-If Simulator |
 | Batch Prediction Report | Batch Prediction |
 | Saved Prediction Report | Prediction History |
-| Prediction History Report | Prediction History |
+| Saved Batch Report | Prediction History |
 
 Reports include relevant combinations of:
 
@@ -261,20 +275,62 @@ The reporting system uses a centralized, reusable ReportLab implementation.
 
 ## Application Screenshots
 
-Application screenshots will be added following final deployment verification.
+Explore the six integrated modules of UODA DiaML through the deployed application interface.
 
-<!--
-Planned screenshots:
+**[Launch Live Application](https://uoda-diaml.streamlit.app/)**
 
-1. Dashboard — Overview
-2. Dashboard — Data Explorer
-3. Diabetes Prediction
-4. What-If Simulator
-5. Batch Prediction
-6. Prediction History
-7. Model Analytics
-8. Generated PDF Report
--->
+Click any screenshot to view it in full resolution.
+
+<table>
+<tr>
+<td width="50%" align="center" valign="top">
+<h3>Diabetes Analytics Dashboard</h3>
+<a href="assets/screenshots/dashboard.png">
+<img src="assets/screenshots/dashboard.png" width="100%" alt="Diabetes Analytics Dashboard">
+</a>
+<p>Exploratory data analysis, dataset statistics and data quality assessment.</p>
+</td>
+<td width="50%" align="center" valign="top">
+<h3>Diabetes Prediction</h3>
+<a href="assets/screenshots/prediction.png">
+<img src="assets/screenshots/prediction.png" width="100%" alt="Diabetes Prediction">
+</a>
+<p>Individual prediction using eight numerical health measurements.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top">
+<h3>What-If Simulator</h3>
+<a href="assets/screenshots/what_if.png">
+<img src="assets/screenshots/what_if.png" width="100%" alt="What-If Prediction Simulator">
+</a>
+<p>Interactive hypothetical measurement simulation and prediction comparison.</p>
+</td>
+<td width="50%" align="center" valign="top">
+<h3>Batch Prediction</h3>
+<a href="assets/screenshots/batch_prediction.png">
+<img src="assets/screenshots/batch_prediction.png" width="100%" alt="Batch Prediction">
+</a>
+<p>CSV and Excel processing, smart validation and bulk prediction.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top">
+<h3>Prediction History</h3>
+<a href="assets/screenshots/history.png">
+<img src="assets/screenshots/history.png" width="100%" alt="Prediction History">
+</a>
+<p>Persistent prediction records, search filters and saved batch management.</p>
+</td>
+<td width="50%" align="center" valign="top">
+<h3>Model Analytics</h3>
+<a href="assets/screenshots/model_analytics.png">
+<img src="assets/screenshots/model_analytics.png" width="100%" alt="Model Analytics">
+</a>
+<p>Interactive model evaluation, feature importance and threshold experimentation.</p>
+</td>
+</tr>
+</table>
 
 ---
 
@@ -334,6 +390,15 @@ Planned screenshots:
 | Conda | Python environment management |
 | Visual Studio Code | Application development |
 
+### Cloud Deployment
+
+| Technology | Purpose |
+|---|---|
+| Streamlit Community Cloud | Public application hosting |
+| Supabase Cloud | Remote PostgreSQL database hosting |
+| GitHub | Deployment source repository |
+| Streamlit Secrets | Secure runtime configuration |
+
 ---
 
 ## System Architecture
@@ -387,6 +452,7 @@ flowchart TD
 | Persistence Layer | Dataset, trained models and prediction records |
 | Reporting Layer | PDF, CSV and Excel generation |
 | Testing Layer | Automated validation and regression testing |
+| Deployment Layer | Cloud hosting and runtime configuration |
 
 For a detailed architectural explanation, refer to the [System Architecture Documentation](docs/system_architecture.md).
 
@@ -632,7 +698,14 @@ UODA-DiaML/
 │   └── config.toml
 │
 ├── assets/
-│   └── logo.png
+│   ├── logo.png
+│   └── screenshots/
+│       ├── dashboard.png
+│       ├── prediction.png
+│       ├── what_if.png
+│       ├── batch_prediction.png
+│       ├── history.png
+│       └── model_analytics.png
 │
 ├── components/
 │   ├── __init__.py
@@ -712,7 +785,7 @@ UODA-DiaML/
 
 | Directory | Responsibility |
 |---|---|
-| `assets/` | Application branding and visual resources |
+| `assets/` | Application branding, screenshots and visual resources |
 | `components/` | Reusable application components and utilities |
 | `data/` | Original dataset |
 | `database/` | PostgreSQL connectivity and repository operations |
@@ -720,13 +793,21 @@ UODA-DiaML/
 | `models/` | Persisted trained model artifacts |
 | `notebooks/` | Exploratory analysis and model experimentation |
 | `pages/` | Streamlit application interfaces |
-| `tests/` | Automated software tests |
+| `tests/` | Automated software tests and report preview utilities |
 | `docs/` | Technical documentation and user guides |
 | `.streamlit/` | Streamlit application configuration |
+
+Local secrets, generated caches and environment-specific files are excluded from the repository.
 
 ---
 
 ## Installation and Setup
+
+The deployed application can be accessed directly without installing any software:
+
+**[Open UODA DiaML](https://uoda-diaml.streamlit.app/)**
+
+The following instructions are intended for developers who want to run the application locally.
 
 ### Prerequisites
 
@@ -754,7 +835,7 @@ conda create -n uoda-diaml python=3.11.18 -y
 conda activate uoda-diaml
 ```
 
-Alternatively, using Python's built-in virtual environment:
+Alternatively, using Python's built-in virtual environment with Python 3.11:
 
 ```bash
 python -m venv .venv
@@ -845,6 +926,103 @@ The Dashboard will open as the default application page.
 
 ---
 
+## Cloud Deployment
+
+UODA DiaML is deployed using Streamlit Community Cloud, with Supabase providing persistent PostgreSQL database infrastructure.
+
+<div align="center">
+
+[![Launch Application](https://img.shields.io/badge/Launch-UODA_DiaML-0D9488?style=for-the-badge&logo=streamlit&logoColor=white)](https://uoda-diaml.streamlit.app/)
+
+</div>
+
+### Deployment Configuration
+
+| Property | Configuration |
+|---|---|
+| Hosting Platform | Streamlit Community Cloud |
+| Source Repository | `mustabyte/UODA-DiaML` |
+| Deployment Branch | `main` |
+| Application Entry Point | `app.py` |
+| Python Version | 3.11 |
+| Database Provider | Supabase |
+| Database Engine | PostgreSQL |
+| Application Visibility | Public |
+| Deployment Date | December 1, 2026 |
+| Deployment Status | Successfully Deployed |
+| Functional Verification | Completed |
+
+### Deployment Architecture
+
+```mermaid
+flowchart TD
+    U[Web Browser] --> SC[Streamlit Community Cloud]
+
+    GH[GitHub Repository] --> SC
+
+    SC --> APP[UODA DiaML Application]
+
+    APP --> ML[Saved Machine Learning Pipeline]
+    APP --> DS[Diabetes Dataset]
+    APP --> RP[Report Generation]
+    APP --> DB[Database Repository]
+
+    SEC[Streamlit Secrets] --> DB
+
+    DB --> PG[(Supabase PostgreSQL)]
+```
+
+### Deployment Process
+
+The deployment process involved:
+
+1. Preparing the application repository.
+2. Verifying the required model artifacts and dataset.
+3. Checking dependency consistency.
+4. Running the complete automated regression test suite.
+5. Configuring the Streamlit Community Cloud application.
+6. Selecting Python 3.11 as the deployment runtime.
+7. Configuring database credentials through Streamlit Secrets.
+8. Deploying the application from the main branch.
+9. Verifying database connectivity.
+10. Testing all six application modules on the deployed environment.
+
+### Runtime Configuration
+
+Application dependencies are installed using `requirements.txt`.
+
+The Streamlit application configuration is loaded from `.streamlit/config.toml`.
+
+Database credentials are provided through Streamlit Community Cloud Secrets rather than being included in the public GitHub repository.
+
+The hosted application uses the saved Random Forest pipeline for inference and does not require model retraining during deployment.
+
+### Deployment Verification
+
+The following functionality was manually verified after deployment:
+
+| Application Component | Verification Status |
+|---|---|
+| Dashboard | Passed |
+| Dataset Explorer | Passed |
+| Individual Prediction | Passed |
+| Automatic Prediction Saving | Passed |
+| What-If Simulator | Passed |
+| Saved Prediction Baseline | Passed |
+| Batch File Validation | Passed |
+| Batch Prediction | Passed |
+| Batch Database Saving | Passed |
+| Prediction History | Passed |
+| Saved Batch Retrieval | Passed |
+| PDF Report Generation | Passed |
+| CSV and Excel Exports | Passed |
+| Model Analytics | Passed |
+| Threshold Laboratory | Passed |
+| Public Application Access | Passed |
+
+For detailed deployment instructions, runtime configuration, verification results and maintenance procedures, refer to the [Deployment Guide](docs/deployment_guide.md).
+---
+
 ## Application Usage
 
 ### Individual Prediction
@@ -865,6 +1043,10 @@ The Dashboard will open as the default application page.
 5. Compare the original and simulated predictions.
 6. Download the simulation report.
 
+The saved prediction baseline selector provides access to the 50 most recent saved predictions.
+
+Simulated results do not automatically modify or replace the original saved prediction records.
+
 ### Batch Prediction
 
 1. Open the Batch Prediction page.
@@ -874,6 +1056,8 @@ The Dashboard will open as the default application page.
 5. Review validation results.
 6. Generate predictions for valid records.
 7. Save the batch or export the results.
+
+The application supports CSV and XLSX files with a maximum upload size of 5 MB and a maximum of 5,000 records per batch.
 
 ### Prediction History
 
@@ -928,6 +1112,18 @@ Successfully saved prediction records include:
 
 The database integration includes parameterized queries, structured repository functions, transaction handling and duplicate batch-saving safeguards.
 
+### Database Security
+
+Database connection credentials are maintained separately from the application source code.
+
+The deployed application retrieves its database configuration through Streamlit Secrets.
+
+The database integration uses restricted application-level database permissions and encrypted database connections.
+
+Individual user authentication is not implemented in the current version. Prediction History is shared among application visitors.
+
+Only fictional or synthetic demonstration data should be submitted to the publicly accessible application.
+
 For database architecture, schema and configuration details, refer to the [Database Integration Documentation](docs/database_integration.md).
 
 ---
@@ -955,15 +1151,32 @@ The project includes automated testing and manual functional verification across
 
 <div align="center">
 
+![Tests](https://img.shields.io/badge/Tests-365_Passed-success?style=for-the-badge)
+![Subtests](https://img.shields.io/badge/Subtests-16_Passed-success?style=for-the-badge)
+![Failures](https://img.shields.io/badge/Failures-0-success?style=for-the-badge)
+
 | Test Result | Count |
 |:---|:---:|
 | Passed Tests | **365** |
 | Passed Subtests | **16** |
 | Failed Tests | **0** |
+| Execution Time | **10.83 seconds** |
 
 </div>
 
-These results were recorded during the integrated project regression testing milestone.
+These results were confirmed during the final local regression test run on December 1, 2026.
+
+### Final Verification Environment
+
+| Property | Value |
+|---|---|
+| Python Version | 3.11.18 |
+| Environment Manager | Conda |
+| Environment Name | `uoda-diaml` |
+| Testing Framework | Pytest |
+| Dependency Consistency | No broken requirements found |
+| Regression Test Status | Passed |
+| Cloud Functional Testing | Passed |
 
 ### Running the Test Suite
 
@@ -995,6 +1208,10 @@ Manual testing covered:
 - Report generation and downloads.
 - Model Analytics interaction.
 - Threshold experimentation.
+- Dark and light application appearance.
+- Public cloud deployment.
+
+All major application modules were manually verified in the deployed environment.
 
 Detailed testing methodology and recorded results are available in the [Testing Report](docs/testing_report.md).
 
@@ -1016,7 +1233,7 @@ The repository includes dedicated documentation covering the application's archi
 | [Report Generation](docs/report_generation.md) | PDF architecture, report types and generation workflows |
 | [Testing Report](docs/testing_report.md) | Automated testing, functional verification and results |
 | [User Guide](docs/user_guide.md) | Complete instructions for operating the application |
-| [Deployment Guide](docs/deployment_guide.md) | Environment configuration and deployment procedures — pending final deployment |
+| [Deployment Guide](docs/deployment_guide.md) | Environment configuration, cloud deployment, verification and maintenance |
 
 ---
 
@@ -1091,7 +1308,7 @@ Data Analytics & Batch Prediction
 - Database integration and prediction history.
 - Personalized PDF report generation.
 - System integration and technical documentation.
-- Deployment preparation and final optimization.
+- Cloud deployment and final optimization.
 
 #### Mehedi Hasan Rafid
 
@@ -1154,8 +1371,17 @@ UODA DiaML has several important limitations.
 - Temporary application state may be lost when a session ends.
 - Individual user authentication is not implemented.
 - Saved prediction history is shared within the connected application database.
+- The What-If Simulator saved prediction selector displays only the 50 most recent records.
 
-The application must only be used with fictional, synthetic or appropriately authorized educational data.
+### Deployment Limitations
+
+- Application availability depends on the hosting platform.
+- The hosted application may require initialization after periods of inactivity.
+- Database connectivity depends on the availability of the external Supabase service.
+- Cloud resource limitations may affect the processing time of large datasets and reports.
+- The application is designed for educational demonstrations rather than production healthcare workloads.
+
+The public application must only be used with fictional or synthetic demonstration data.
 
 Confidential patient information must not be entered into the application.
 
@@ -1191,7 +1417,7 @@ The project team acknowledges:
 - The Python and open-source machine learning communities.
 - The developers and maintainers of Streamlit, Scikit-learn, Pandas, Plotly, PostgreSQL, Supabase and ReportLab.
 
-Their educational resources, software libraries and development tools contributed to the successful implementation of this project.
+Their educational resources, software libraries and development tools contributed to the successful implementation and deployment of this project.
 
 ---
 
@@ -1206,6 +1432,8 @@ It is not a clinically validated medical device or diagnostic system.
 Predictions, probability estimates, hypothetical simulations, analytical results and generated reports must not be used for medical diagnosis, treatment decisions or professional healthcare assessments.
 
 Medical concerns should always be evaluated by qualified healthcare professionals.
+
+The publicly deployed application does not provide private, user-specific prediction storage. Users must not submit confidential medical records, personally identifiable health information or real patient measurements.
 
 ---
 
@@ -1223,6 +1451,8 @@ University of Development Alternative
 
 **2026**
 
+[Live Application](https://uoda-diaml.streamlit.app/) •
+[GitHub Repository](https://github.com/mustabyte/UODA-DiaML) •
 [Back to Top](#uoda-diaml)
 
 </div>
